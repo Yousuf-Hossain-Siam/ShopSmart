@@ -17,7 +17,6 @@ migrate_working_dir/
 *.ipr
 *.iws
 .idea/
-.vscode/
 .fleet/
 
 # Flutter/Dart/Pub related
@@ -49,3 +48,5 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+config.bat
+node_modules
