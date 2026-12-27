@@ -8,6 +8,7 @@ import '../../../cart/presentation/providers/cart_notifier.dart';
 import '../../../cart/presentation/widgets/cart_badge.dart';
 import '../../domain/entities/product.dart';
 import '../providers/product_providers.dart';
+import '../widgets/low_stock_tag.dart';
 
 class ProductDetailsScreen extends StatelessWidget {
   const ProductDetailsScreen({
@@ -124,6 +125,10 @@ class _ProductDetailsBody extends StatelessWidget {
                         style: Theme.of(context).textTheme.headlineSmall
                             ?.copyWith(fontWeight: FontWeight.bold),
                       ),
+                      if (product.stock < 10) ...[
+                        const SizedBox(height: 8),
+                        const LowStockTag(),
+                      ],
                       const SizedBox(height: 8),
                       Wrap(
                         spacing: 8,

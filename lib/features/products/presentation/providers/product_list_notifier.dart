@@ -8,6 +8,8 @@ import 'product_providers.dart';
 
 enum ProductFilter { all, search, category }
 
+enum ProductSortOption { priceLowToHigh, priceHighToLow, ratingHighToLow }
+
 class ProductListState {
   const ProductListState({
     this.products = const [],
@@ -18,7 +20,9 @@ class ProductListState {
     this.filter = ProductFilter.all,
     this.query = '',
     this.category,
+    this.sortOption = ProductSortOption.priceLowToHigh,
   });
+
   final List<Product> products;
   final int skip;
   final bool hasMore;
@@ -27,6 +31,7 @@ class ProductListState {
   final ProductFilter filter;
   final String query;
   final String? category;
+  final ProductSortOption sortOption;
 
   ProductListState copyWith({
     List<Product>? products,
@@ -37,6 +42,7 @@ class ProductListState {
     ProductFilter? filter,
     String? query,
     Object? category = _unset,
+    ProductSortOption? sortOption,
   }) => ProductListState(
     products: products ?? this.products,
     skip: skip ?? this.skip,
@@ -48,6 +54,7 @@ class ProductListState {
     filter: filter ?? this.filter,
     query: query ?? this.query,
     category: identical(category, _unset) ? this.category : category as String?,
+    sortOption: sortOption ?? this.sortOption,
   );
 }
 
@@ -58,20 +65,28 @@ class ProductListNotifier extends AsyncNotifier<ProductListState> {
   int _generation = 0;
   bool _requestInProgress = false;
 
+  // Keeps sorting preference even while the provider is loading.
+  ProductSortOption _sortOption = ProductSortOption.priceLowToHigh;
+
   @override
   Future<ProductListState> build() async {
     ref.onDispose(() {
       _searchTimer?.cancel();
       _generation++;
     });
+
     return _loadFirst(ProductFilter.all, '', null);
   }
 
-  Future<void> refresh() async => _loadFirst(
-    state.value?.filter ?? ProductFilter.all,
-    state.value?.query ?? '',
-    state.value?.category,
-  );
+  Future<void> refresh() async {
+    final current = state.value;
+
+    await _loadFirst(
+      current?.filter ?? ProductFilter.all,
+      current?.query ?? '',
+      current?.category,
+    );
+  }
 
   Future<void> resetToAll() => _loadFirst(ProductFilter.all, '', null);
 
@@ -80,22 +95,61 @@ class ProductListNotifier extends AsyncNotifier<ProductListState> {
       await resetToAll();
       return;
     }
+
     await _loadFirst(ProductFilter.category, '', category);
   }
 
   void search(String query) {
     _searchTimer?.cancel();
+
     if (query.trim().isEmpty) {
       resetToAll();
       return;
     }
+
     _searchTimer = Timer(const Duration(milliseconds: 400), () {
       _loadFirst(ProductFilter.search, query.trim(), null);
     });
   }
 
+  // Change sorting option.
+  void changeSort(ProductSortOption option) {
+    _sortOption = option;
+
+    final current = state.value;
+
+    if (current == null) return;
+
+    final sortedProducts = [...current.products];
+
+    _sortProducts(sortedProducts, option);
+
+    state = AsyncData(
+      current.copyWith(products: sortedProducts, sortOption: option),
+    );
+  }
+
+  // Sort products locally.
+  void _sortProducts(List<Product> products, ProductSortOption option) {
+    switch (option) {
+      case ProductSortOption.priceLowToHigh:
+        products.sort((a, b) => a.price.compareTo(b.price));
+        break;
+
+      case ProductSortOption.priceHighToLow:
+        products.sort((a, b) => b.price.compareTo(a.price));
+        break;
+
+      case ProductSortOption.ratingHighToLow:
+        products.sort((a, b) => b.rating.compareTo(a.rating));
+        break;
+    }
+  }
+
+  // Load the next page.
   Future<void> loadMore() async {
     final current = state.value;
+
     if (current == null ||
         _requestInProgress ||
         current.isLoadingMore ||
@@ -105,25 +159,38 @@ class ProductListNotifier extends AsyncNotifier<ProductListState> {
     }
 
     _requestInProgress = true;
+
     final generation = _generation;
+
     state = AsyncData(
       current.copyWith(isLoadingMore: true, paginationError: null),
     );
+
     try {
       final nextSkip = current.skip + AppConstants.pageSize;
+
       final page = await _fetch(
         current.filter,
         current.query,
         current.category,
         nextSkip,
       );
+
       if (generation != _generation) return;
+
+      // Combine existing products and newly loaded products.
+      final updatedProducts = [...current.products, ...page];
+
+      // Apply the selected sorting to all products.
+      _sortProducts(updatedProducts, current.sortOption);
+
       state = AsyncData(
         current.copyWith(
-          products: [...current.products, ...page],
+          products: updatedProducts,
           skip: nextSkip,
           hasMore: page.length >= AppConstants.pageSize,
           isLoadingMore: false,
+          sortOption: current.sortOption,
         ),
       );
     } catch (_) {
@@ -140,6 +207,7 @@ class ProductListNotifier extends AsyncNotifier<ProductListState> {
     }
   }
 
+  // Load first page.
   Future<ProductListState> _loadFirst(
     ProductFilter filter,
     String query,
@@ -147,17 +215,26 @@ class ProductListNotifier extends AsyncNotifier<ProductListState> {
   ) async {
     _generation++;
     _requestInProgress = false;
+
     final generation = _generation;
+
     state = const AsyncLoading();
+
     try {
       final page = await _fetch(filter, query, category, 0);
+
       if (generation != _generation) {
         return ProductListState(
           filter: filter,
           query: query,
           category: category,
+          sortOption: _sortOption,
         );
       }
+
+      // Apply currently selected sorting.
+      _sortProducts(page, _sortOption);
+
       final result = ProductListState(
         products: page,
         skip: 0,
@@ -165,14 +242,23 @@ class ProductListNotifier extends AsyncNotifier<ProductListState> {
         filter: filter,
         query: query,
         category: category,
+        sortOption: _sortOption,
       );
+
       state = AsyncData(result);
+
       return result;
     } catch (error) {
       if (generation == _generation) {
         state = AsyncError(error, StackTrace.current);
       }
-      return ProductListState(filter: filter, query: query, category: category);
+
+      return ProductListState(
+        filter: filter,
+        query: query,
+        category: category,
+        sortOption: _sortOption,
+      );
     }
   }
 
@@ -187,11 +273,13 @@ class ProductListNotifier extends AsyncNotifier<ProductListState> {
           .read(searchProductsProvider)
           .call(query, AppConstants.pageSize, skip);
     }
+
     if (filter == ProductFilter.category && category != null) {
       return ref
           .read(getProductsByCategoryProvider)
           .call(category, AppConstants.pageSize, skip);
     }
+
     return ref.read(getProductsProvider).call(AppConstants.pageSize, skip);
   }
 }

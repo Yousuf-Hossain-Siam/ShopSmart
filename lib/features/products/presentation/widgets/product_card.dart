@@ -2,6 +2,8 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
+import 'low_stock_tag.dart';
+
 import '../../../../core/utils/price_formatter.dart';
 import '../../domain/entities/product.dart';
 
@@ -77,11 +79,18 @@ class ProductCard extends StatelessWidget {
                     style: Theme.of(context).textTheme.titleSmall
                         ?.copyWith(fontWeight: FontWeight.w700),
                   ),
+                  // NEW: Low stock warning
+                  if (product.stock < 10) ...[
+                    const SizedBox(height: 6),
+                    const LowStockTag(),
+                  ],
                   const SizedBox(height: 6),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Expanded(
+                        // NEW: Low stock warning
+
                         child: Text(
                           PriceFormatter.format(product.discountedPrice),
                           maxLines: 1,

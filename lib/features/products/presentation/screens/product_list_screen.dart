@@ -58,6 +58,50 @@ class ProductListScreen extends StatelessWidget {
               icon: const Icon(Icons.settings_outlined),
               onPressed: () => context.push('/settings'),
             ),
+            // Sort button
+            PopupMenuButton<ProductSortOption>(
+              tooltip: 'Sort products',
+              icon: const Icon(Icons.sort),
+              initialValue: products.value?.sortOption,
+              onSelected: (option) {
+                ref.read(productListProvider.notifier).changeSort(option);
+              },
+              itemBuilder: (context) => const [
+                PopupMenuItem(
+                  value: ProductSortOption.priceLowToHigh,
+                  child: Row(
+                    children: [
+                      Icon(Icons.arrow_upward, size: 18),
+                      SizedBox(width: 8),
+                      Text('Price: Low → High'),
+                    ],
+                  ),
+                ),
+
+                PopupMenuItem(
+                  value: ProductSortOption.priceHighToLow,
+                  child: Row(
+                    children: [
+                      Icon(Icons.arrow_downward, size: 18),
+                      SizedBox(width: 8),
+                      Text('Price: High → Low'),
+                    ],
+                  ),
+                ),
+
+                PopupMenuItem(
+                  value: ProductSortOption.ratingHighToLow,
+                  child: Row(
+                    children: [
+                      Icon(Icons.star, size: 18),
+                      SizedBox(width: 8),
+                      Text('Rating: High → Low'),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+
             IconButton(
               tooltip: 'Cart',
               icon: const CartBadge(),
